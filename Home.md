@@ -1,18 +1,22 @@
 # Wiki de local-delegate
 
 Documentación extendida del MCP `local-delegate`. Para empezar rápido, ve al
-[README](https://github.com/ZahiriNatZuke/local-delegate/blob/main/README.md).
+[README](../../README.md).
 
 ## Páginas
 
-- **[[Architecture]]** — cómo funciona: MCP stdio → endpoint OpenAI-compatible, texto→texto, el guardrail, logging → dashboard.
-- **[[Configuration]]** — referencia completa de variables de entorno.
-- **[[Savings-and-metrics]]** — semántica del ahorro, la web y las APIs.
-- **[[Publishing]]** — proceso de release (PyPI + registro MCP + CI/OIDC).
-- **[[Troubleshooting]]** — problemas comunes.
+- **[Architecture](Architecture.md)** — daemon HTTP/compatibilidad stdio → endpoint OpenAI-compatible, guardrail, logging y dashboard.
+- **[Daemon compartido](Daemon.md)** — un solo MCP persistente para Codex, Claude Code y otros clientes.
+- **[Configuration](Configuration.md)** — referencia completa de variables de entorno.
+- **[Backend versions](Backend-versions.md)** — versiones probadas de llama-server/llama-swap, workspace de referencia y `local-delegate doctor`.
+- **[Backend remoto Mac → PC](Remote-backend.md)** — MCP local en la Mac, inferencia autenticada en la GPU de la PC y `path` correcto.
+- **[Savings & metrics](Savings-and-metrics.md)** — semántica del ahorro, la web y las APIs.
+- **[Publishing](Publishing.md)** — proceso de release (PyPI + registro MCP + CI/OIDC).
+- **[Troubleshooting](Troubleshooting.md)** — problemas comunes.
 
 ## Recipes
 
-- **[llama-swap (RTX 5060 Ti Blackwell)](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/llama-swap-blackwell.md)**
-- **[Ollama](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/ollama.md)**
-- **[Integración con Claude Code](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/claude-code-integration.md)** (subagentes + skill)
+- **[llama-swap (RTX 5060 Ti Blackwell)](../recipes/llama-swap-blackwell.md)**
+- **[Ollama](../recipes/ollama.md)**
+- **[Integración con Claude Code](../recipes/claude-code-integration.md)** (subagentes + skill)
+- **[Recipe técnica del backend remoto](https://github.com/ZahiriNatZuke/local-delegate/blob/v0.10.0/docs/recipes/remote-backend.md)** (canary, rollback y alternativa MCP remoto completo)

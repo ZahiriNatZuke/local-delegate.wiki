@@ -2,20 +2,22 @@
 
 ## Visión general
 
-```
-Claude (Code / Desktop)
-        │  stdio (MCP)
+```text
+Codex / Claude Code / otros
+        │  Streamable HTTP /mcp
         ▼
-  local-delegate  ──HTTP POST──▶  endpoint OpenAI-compatible
-  (server MCP)     /chat/completions   (llama-swap · Ollama · LM Studio · vLLM)
+  local-delegate daemon ──HTTP POST──▶ endpoint OpenAI-compatible
+  (MCP + dashboard)       /chat/completions  (llama-swap · Ollama · LM Studio · vLLM)
         │
-        ├─ escribe usage.jsonl (una línea por llamada)
-        └─ sirve dashboard web (hilo daemon, :9393)
+        ├─ escribe usage-YYYYMM.jsonl
+        └─ sirve dashboard web en /
 ```
 
-`local-delegate` es un **servidor MCP stdio** (Python + FastMCP). Expone 9 tools texto→texto.
-Cada tool arma un prompt con *guardrails*, hace `POST /chat/completions` al endpoint configurado
-y devuelve **solo texto**.
+`local-delegate` es un servidor MCP (Python + FastMCP). El modo recomendado para varias sesiones
+es el daemon singleton Streamable HTTP; el transporte `stdio` sigue disponible sin argumentos para
+compatibilidad. Expone 11 tools texto/imagen→texto
+(10 texto→texto + `local_describe_image` imagen→texto). Cada tool arma un prompt con *guardrails*,
+hace `POST /chat/completions` al endpoint configurado y devuelve **solo texto**.
 
 ## Decisiones de diseño
 
@@ -31,9 +33,10 @@ y devuelve **solo texto**.
 - **`path` server-side = el ahorro real.** `summarize`/`extract`/`lint_summary`/… aceptan `path`:
   el MCP lee el archivo **en tu máquina** y solo devuelve el resultado corto. El contenido grande
   **nunca entra al contexto de Claude** → ahí está la cuota conservada.
-- **Roles de modelo.** Las tools enrutan a 4 roles (mecánico, largo, código, rápido), cada uno un
-  id de modelo configurable. Las que dependen del tamaño del input eligen mecánico vs. largo por
-  un umbral (`LOCAL_DELEGATE_LONG_INPUT_CHARS`).
+- **Roles de modelo.** Las tools enrutan a 4 roles de texto (mecánico, largo, código, rápido) más
+  un rol de visión (`local_describe_image`), cada uno un id de modelo configurable. Las que
+  dependen del tamaño del input eligen mecánico vs. largo por un umbral
+  (`LOCAL_DELEGATE_LONG_INPUT_CHARS`).
 - **Backend opt-in.** El auto-arranque de un backend (llama-swap) está **desactivado por defecto**
   (`LOCAL_DELEGATE_AUTOSTART=0`); el paquete asume que tu endpoint ya corre.
 
@@ -41,9 +44,8 @@ y devuelve **solo texto**.
 
 | Módulo | Rol |
 |---|---|
-| `server.py` | Las 9 tools, `_chat`/`_post_chat`, guardrail, logging |
+| `server.py` | Las 11 tools, `_chat`/`_post_chat`, guardrail, logging |
 | `config.py` | Toda la config por env + `platformdirs` (log de usuario) |
 | `autostart.py` | Arranque opt-in de llama-swap (específico de ese backend) |
-| `web/metrics.py` | Dashboard de ahorro (FastAPI, hilo daemon) |
-
-Ver también: [[Configuration]] · [[Savings-and-metrics]]
+| `daemon.py` | ASGI singleton: MCP `/mcp`, dashboard `/`, lock y estado por usuario |
+| `web/metrics.py` | Dashboard de ahorro (FastAPI, montado por el daemon o embebido en `stdio`) |
