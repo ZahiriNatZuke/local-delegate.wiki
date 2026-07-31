@@ -1,7 +1,7 @@
 # Wiki de local-delegate
 
 Documentación extendida del MCP `local-delegate`. Para empezar rápido, ve al
-[README](../../README.md).
+[README](https://github.com/ZahiriNatZuke/local-delegate/blob/main/README.md).
 
 ## Páginas
 
@@ -18,7 +18,9 @@ Documentación extendida del MCP `local-delegate`. Para empezar rápido, ve al
 
 ## Recipes
 
-- **[llama-swap (RTX 5060 Ti Blackwell)](../recipes/llama-swap-blackwell.md)**
-- **[Ollama](../recipes/ollama.md)**
-- **[Integración con Claude Code](../recipes/claude-code-integration.md)** (subagentes + skill)
-- **[Recipe técnica del backend remoto](https://github.com/ZahiriNatZuke/local-delegate/blob/v0.11.0/docs/recipes/remote-backend.md)** (canary, rollback y alternativa MCP remoto completo)
+- **[llama-swap (RTX 5060 Ti Blackwell)](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/llama-swap-blackwell.md)**
+- **[Ollama](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/ollama.md)**
+- **[Integración con Claude Code](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/claude-code-integration.md)** (subagentes + skill)
+- **[Recipe técnica del backend remoto](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/remote-backend.md)** (canary, rollback y alternativa MCP remoto completo)
+- **[llama-swap · groups](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/llama-swap-groups.md)** y **[llama-swap · visión](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/llama-swap-vision.md)**
+- **[Hooks de Claude Code](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/claude-code-hooks.md)**

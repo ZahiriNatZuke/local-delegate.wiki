@@ -5,7 +5,7 @@ PC. Así `local_summarize(path="/Users/...")` abre el archivo en la Mac y conser
 contexto; un MCP ejecutado entero en Windows no puede abrir ese path.
 
 ```text
-Codex/Claude (Mac) -> local-delegate 0.11.0 (Mac) -> HTTPS privado -> llama-swap (PC) -> GPU
+Codex/Claude (Mac) -> local-delegate 0.14.0 (Mac) -> HTTPS privado -> llama-swap (PC) -> GPU
 ```
 
 ## Requisitos ya listos en la PC
@@ -67,25 +67,43 @@ source "$HOME/.zshrc"
 
 ## Actualizar la Mac tras una release
 
-Como la entrada lleva la versión fijada, cada release nueva pide cambiar el pin en dos archivos.
-En vez de hacerlo a mano:
+Como la entrada lleva la versión fijada, cada release nueva pide cambiar el pin. Lo hace el propio
+CLI:
 
 ```bash
-./scripts/update_to_latest.sh --dry-run   # enseña de qué versión a cuál
-./scripts/update_to_latest.sh             # aplica y precarga la caché de uvx
+local-delegate update --dry-run   # enseña qué cambiaría, sin escribir nada
+local-delegate update             # aplica y deja el daemon arriba
 ```
 
-Consulta la última versión en PyPI, cambia **solo** el número de versión en `~/.claude.json` y
-`~/.codex/config.toml` (con copia `.bak`), y comprueba que `uvx` la ejecuta. No toca la API key
-ni ninguna otra entrada MCP, y es idempotente: si ya estabas al día no hace nada. Si no tienes
-pin, te lo dice y no toca nada — `uvx` ya resuelve la última en cada arranque. Después, reinicia
-Claude Code y Codex.
+Revisa el estado real de la máquina con las mismas comprobaciones que `doctor`, actualiza el pin
+donde exista, completa la configuración que falte y termina dejando el daemon arriba: lo reinicia si
+corría, lo levanta si no. Es idempotente. El backend de inferencia **no se toca** salvo que lo pidas
+con `--restart-backend`, porque reiniciar llama-swap descargaría los modelos de la VRAM.
 
-Es el único paso que hace falta en la Mac: el paquete se descarga solo al arrancar el cliente.
+**Lo que `update` NO hace: actualizar el propio CLI si lo instalaste con `uv tool`.** Te lo dice al
+terminar, con el comando:
+
+```bash
+uv tool upgrade local-delegate-mcp
+```
+
+No lo ejecuta él, y no es pereza: `uv tool` reinstala el entorno entero, que es **el mismo desde el
+que `update` se está ejecutando**. Probado en Windows, la reinstalación falla al borrar `Scripts/`
+—el proceso lo tiene bloqueado— *después* de haber borrado el paquete, así que deja la instalación
+rota: `uv tool list` pasa a decir «Failed find package» y el ejecutable revienta. Por eso el
+segundo paso lo das tú, desde otra terminal.
+
+Después, reinicia Claude Code y Codex; el paquete se descarga solo al arrancar el cliente.
+
+**Por qué esto vive en el CLI y no en `scripts/`.** Antes había un `scripts/update_to_latest.sh` que
+nunca llegó a hacer este trabajo: el paquete publicado no empaqueta `scripts/`, así que el script no
+estaba en la máquina que tenía que actualizarse. La regla que salió de ahí vale para todo el
+repositorio — **lo que ejecuta el usuario va al CLI; lo que ejecuta el repositorio se queda en
+`scripts/`**, que además ya ni siquiera se publica (ver `Repo-hardening.md`).
 
 ## Claude Code en la Mac
 
-La entrada se fija a 0.11.0 durante el rollout. La key no se pega en el JSON: Claude expande la
+La entrada se fija a la versión actual durante el rollout. **Fija la actual, no una vieja**: un pin congela también los rangos de dependencias de aquel wheel, y las anteriores a la 0.12.2 pedían `mcp` sin techo, así que hoy mueren en el import. La key no se pega en el JSON: Claude expande la
 variable que cargaste desde Keychain al iniciar la sesión.
 
 ```bash
@@ -96,7 +114,7 @@ claude mcp add-json --scope user local-delegate "$(cat <<JSON
   \"command\": \"uvx\",
   \"args\": [
     \"--from\",
-    \"local-delegate-mcp==0.11.0\",
+    \"local-delegate-mcp==0.14.0\",
     \"local-delegate-mcp\"
   ],
   \"env\": {
@@ -131,7 +149,7 @@ text = re.sub(pattern, "", text).rstrip()
 base_url = json.dumps(os.environ["LOCAL_DELEGATE_BASE_URL"])
 block = f'''[mcp_servers.local-delegate]
 command = "uvx"
-args = ["--from", "local-delegate-mcp==0.11.0", "local-delegate-mcp"]
+args = ["--from", "local-delegate-mcp==0.14.0", "local-delegate-mcp"]
 env_vars = ["LOCAL_DELEGATE_API_KEY"]
 
 [mcp_servers.local-delegate.env]
@@ -186,6 +204,6 @@ Después de reiniciar el cliente:
 4. abre el dashboard con `open "https://${PC_MAGICDNS}:9393"`.
 
 El canary completo y el rollback están en la
-[recipe técnica de v0.11.0](https://github.com/ZahiriNatZuke/local-delegate/blob/v0.11.0/docs/recipes/remote-backend.md).
+[recipe técnica del backend remoto](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/remote-backend.md).
 El canary autenticado pasó 20/20,
 concurrencia 2, dos arranques, `path` exclusivo de macOS y 401 sin key.

@@ -37,8 +37,12 @@ Requisito único de PyPI (una vez): configurar un *trusted publisher* para el pr
 Luego, para publicar una versión nueva:
 
 ```bash
-# 1. bump de versión en pyproject.toml, uv.lock, server.json y CHANGELOG.md
-uv lock
+# 1. cerrar la sección `## [Unreleased]` del CHANGELOG con la versión y la fecha, y bumpear.
+#    `bump_version.py` toca los CUATRO sitios de una vez y regenera el lock: acertar cuatro
+#    veces a mano es justo lo que falló en la 0.8.1, donde el lock se quedó atrás.
+uv run python scripts/bump_version.py X.Y.Z
+uv run python scripts/bump_version.py --check     # los cuatro declaran lo mismo
+
 uv run ruff check .
 uv run ruff format --check .
 uv run pytest -q          # test_release_metadata.py valida el bump completo
@@ -48,17 +52,66 @@ uv build
 gh pr create --title "chore: release vX.Y.Z" --fill
 gh pr merge --squash
 
-# 3. solo entonces publica el tag; dispara publish.yml → PyPI → registro MCP
+# 3. solo entonces publica; un comando hace el resto
 git checkout main && git pull
-git tag vX.Y.Z
-git push origin vX.Y.Z
-gh run watch --exit-status
+uv run python scripts/release.py X.Y.Z --dry-run   # comprueba y enseña el plan
+uv run python scripts/release.py X.Y.Z
 
-# 4. verifica las dos publicaciones y crea la GitHub Release
+# 4. verifica las dos publicaciones
 uvx --from local-delegate-mcp==X.Y.Z local-delegate --help
-curl -s "https://registry.modelcontextprotocol.io/v0/servers?search=io.github.ZahiriNatZuke/local-delegate" | jq '.servers[0].version'
-gh release create vX.Y.Z --verify-tag --title "vX.Y.Z" --notes-file <release-notes.md>
+curl -s "https://registry.modelcontextprotocol.io/v0/servers?search=io.github.ZahiriNatZuke/local-delegate" | jq '.servers[] | select(._meta."io.modelcontextprotocol.registry/official".isLatest) | .server.version'
 ```
+
+## `scripts/release.py`
+
+Un solo comando para todo el release: construye, crea la **GitHub Release** con las notas sacadas
+de la sección `## [X.Y.Z]` del `CHANGELOG.md`, le adjunta wheel y sdist, y crea el tag — que es lo
+que dispara `publish.yml` → PyPI → registro MCP.
+
+Existe porque el tag a mano dejaba fuera dos pasos que había que recordar cada vez: adjuntar los
+artefactos y crear la Release, **que `publish.yml` no crea**.
+
+Aborta antes de tocar nada remoto si: la versión no tiene forma `X.Y.Z`; `pyproject.toml` o
+cualquiera de las dos de `server.json` no la declaran; no estás en `main`; `main` local y
+`origin/main` difieren; el tag o la release ya existen; o el `CHANGELOG.md` no tiene su sección.
+**PyPI es inmutable**: publicar mal no se deshace, solo se tapa con otra versión.
+
+Es un script local y no una acción de GitHub a propósito: `gh release create` crea el tag con tu
+credencial y por eso dispara `publish.yml`. Un tag empujado por un workflow con el `GITHUB_TOKEN`
+no dispararía nada — GitHub lo bloquea para evitar bucles entre workflows.
+
+**Al verificar, ojo con la caché**: el índice simple y el JSON del paquete se sirven por caminos
+distintos y **cualquiera de los dos puede ir por detrás** unos minutos. Comprobar demasiado pronto
+enseña la versión vieja y parece que el release falló. Pasó en las dos direcciones: con la 0.12.2 el
+índice trajo la 0.12.1 recién publicada, y con la 0.13.0 fue al revés — el índice ya servía la nueva
+mientras el JSON seguía anunciando la anterior. Espera un par de minutos y repite con `--refresh`.
+
+**Regenera la captura del README después del bump**, porque la imagen enseña el badge de versión.
+Ya no depende de que te acuerdes: `docs/assets/dashboard.json` declara con qué versión se generó
+y `tests/test_captura.py` lo compara con `pyproject.toml`, así que **el PR del bump falla hasta
+que la regeneres**. Antes esto se pedía solo con palabras, y de 25 releases solo 5 la
+regeneraron — la 0.16.0 se publicó con el badge diciendo `v0.15.0`.
+
+**Captura contra el repo, no contra el daemon**, que sirve la versión que tenga instalada y tras
+el bump ya no es la del árbol. Y `local-delegate serve --port 9494` **no vale** —es singleton y
+el lock lo tiene el daemon del 9393—, igual que `python -m local_delegate.web.metrics`, que
+intenta bindear ese mismo puerto y no acepta otro. Hay que montar solo la app de métricas:
+
+```bash
+# en una terminal
+uv run python -c "import uvicorn; from local_delegate.web import metrics; \
+uvicorn.run(metrics.app, host='127.0.0.1', port=9494)"
+
+# en otra
+uv run python scripts/dev/capture_dashboard.py --url http://127.0.0.1:9494/
+```
+
+El script escribe el PNG **y** su manifiesto. Si aun así capturas contra el daemon, no se cuela
+nada: el manifiesto registra la versión vieja —la que la imagen enseña de verdad— y el test sigue
+fallando.
+
+Usa datos de ejemplo deterministas, así que no publica tu actividad real; el pie del README lo
+declara y ese pie es parte del trato.
 
 `publish.yml` usa `uv publish --check-url https://pypi.org/simple/`, así que reejecutar sobre un
 tag existente es idempotente (salta lo ya subido).
@@ -66,8 +119,21 @@ tag existente es idempotente (salta lo ya subido).
 El descriptor del registro conserva transporte `stdio` porque describe cómo el paquete se
 ejecuta en cualquier host; el daemon HTTP local es un modo operativo adicional.
 
-La wiki nativa se sincroniza después desde `docs/wiki/` en un clone temporal de
-`local-delegate.wiki.git`. No publiques la wiki antes de que el tag y PyPI existan.
+**La wiki nativa ya no se toca a mano.** La sincroniza `.github/workflows/wiki.yml` en cada push a
+`main` que cambie `docs/wiki/**`, así que documenta lo que está en `main` y no lo último publicado:
+atarla al tag la dejaría desfasada entre release y release.
+
+Dos consecuencias que conviene tener presentes:
+
+- **La wiki es un artefacto generado.** Editarla desde la web de GitHub sirve de poco: el siguiente
+  push a `docs/wiki/` sobrescribe la página, y una que se borre del repo desaparece de la wiki.
+- **Los enlaces se reescriben al publicar.** `scripts/sync_wiki.py` convierte los que salen de
+  `docs/wiki/` —`../recipes/…`, `../../README.md`— en URLs absolutas del repo, porque en la wiki no
+  existe el árbol al que suben. Los enlaces entre páginas hermanas se dejan relativos a propósito,
+  que es lo que mantiene la navegación dentro de la wiki.
+
+Se puede ver qué haría, sin escribir nada, con `uv run --no-project python scripts/sync_wiki.py
+--check`.
 
 ## Registro oficial MCP
 
@@ -88,5 +154,16 @@ mcp-publisher publish          # publica server.json (desde la raíz del repo)
 
 ## CI
 
-[`ci.yml`](../../.github/workflows/ci.yml) en cada push/PR: `ruff check`, `ruff format --check`,
-`pytest`, `node --check` del `<script>` del dashboard, y **gitleaks** (escaneo de secretos).
+[`ci.yml`](https://github.com/ZahiriNatZuke/local-delegate/blob/main/.github/workflows/ci.yml) en cada push/PR:
+
+| Job | Qué hace |
+|---|---|
+| `lint` | `uv lock --check`, `ruff check`, `ruff format --check` y `node --check` del `<script>` del dashboard |
+| `test` | `pytest` en **matriz de tres sistemas** (ubuntu, windows, macOS): rutas, locks entre procesos y ctypes se comportan distinto en cada uno |
+| `install-smoke` | el **único** que no usa `uv.lock`: construye el wheel, lo instala con resolución libre y le exige un handshake MCP. Es lo que caza un major de dependencia que rompa el import |
+| `secrets` | gitleaks |
+
+Además, en workflows propios: [`codeql.yml`](https://github.com/ZahiriNatZuke/local-delegate/blob/main/.github/workflows/codeql.yml) (análisis estático,
+también en cron semanal) y [`vendor-audit.yml`](https://github.com/ZahiriNatZuke/local-delegate/blob/main/.github/workflows/vendor-audit.yml), que vigila
+el JavaScript vendorizado —integridad, CVEs en OSV y versión publicada— en cada PR y en cron. El
+detalle de los dos está en [Configuración del repositorio](Repo-hardening.md).

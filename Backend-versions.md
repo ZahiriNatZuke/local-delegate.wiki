@@ -9,12 +9,12 @@ carpetas con las que el autor verifica cada release. Ni requisito ni obligación
 
 | Componente | Versión probada | Verificado | Notas |
 |---|---|---|---|
-| `local-delegate` | 0.11.0 | 2026-07-27 | esta release |
+| `local-delegate` | 0.14.0 | 2026-07-30 | esta release |
 | `llama-server` (llama.cpp) | **b9925** | 2026-07-11 | RTX 5060 (Blackwell/sm_120), runtime **CUDA 13.3** |
 | `llama-swap` | **v238** | 2026-07-11 | trae `status` en `/v1/models` (#901) y métricas SQLite (#898) |
 
 > Fuente de verdad: `RECOMMENDED_VERSIONS` en
-> [`src/local_delegate/doctor.py`](../../src/local_delegate/doctor.py). El comando
+> [`src/local_delegate/doctor.py`](https://github.com/ZahiriNatZuke/local-delegate/blob/main/src/local_delegate/doctor.py). El comando
 > `local-delegate doctor` compara tu instalación contra estos valores (ver abajo).
 
 Ambos proyectos publican en *rolling release* (llama.cpp etiqueta casi cada merge; llama-swap
@@ -50,12 +50,14 @@ Variables de entorno que enlazan las piezas (en el config del host MCP — Claud
 | `LLAMASWAP_CONFIG` | `D:\Projects\llms\llama-swap\config.yaml` |
 
 El detalle de GPU (build CUDA para Blackwell, `-ngl`, flash-attn) está en el
-[recipe de llama-swap Blackwell](../recipes/llama-swap-blackwell.md); los `groups`
-(residente + swap) en el [recipe de groups](../recipes/llama-swap-groups.md).
+[recipe de llama-swap Blackwell](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/llama-swap-blackwell.md); los `groups`
+(residente + swap) en el [recipe de groups](https://github.com/ZahiriNatZuke/local-delegate/blob/main/docs/recipes/llama-swap-groups.md).
 
 ## Chequear tu instalación: `local-delegate doctor`
 
-Detecta las versiones instaladas y avisa si conviene actualizar respecto a las probadas:
+Detecta las versiones instaladas y avisa si conviene actualizar respecto a las probadas (además
+del andamiaje y el daemon, que se documentan en
+[Instalación de la integración](./Integration-install.md#comprobar-la-instalación-local-delegate-doctor)):
 
 ```bash
 local-delegate doctor --config D:\Projects\llms\llama-swap\config.yaml
@@ -73,6 +75,21 @@ Windows, TTL u OOM:
 
 `latest` significa solamente «lo último publicado». La fuente de verdad operativa sigue siendo la
 versión probada de la tabla superior.
+
+## Medir un canary: `local-delegate benchmark`
+
+Lo que `doctor` no puede decirte es si una versión nueva del backend **rinde** igual. Para eso está
+`benchmark`, que corre un corpus versionado contra un backend candidato y escribe los resultados en
+JSONL, con las condiciones anotadas (cuantización, contexto, `--n-cpu-moe`, versiones de
+llama-server/llama-swap), para que dos corridas sean comparables:
+
+```bash
+local-delegate benchmark --model <id-del-canary> --label gptoss-ncmoe12-c8k \
+  --cases benchmarks/moe/cases.json --runs 3
+```
+
+Es la herramienta del paso «canary aislado» de arriba: mide antes de promover, en vez de decidir
+por impresión.
 
 - Localiza `llama-swap` vía `LLAMASWAP_EXE` (o el PATH) y `llama-server` desde el `cmd` del
   `config.yaml`. Funciona sin el extra `[llamaswap]`.
